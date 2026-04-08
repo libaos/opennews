@@ -1,9 +1,6 @@
-"""将 ShareData 渲染为与前端 ShareSnapshot.vue 视觉一致的静态 HTML。
+"""将 ShareData 渲染为分享卡片静态 HTML。
 
 生成的 HTML 是一个完整文档，内联了所有 CSS，可直接被无头浏览器截图。
-模板结构、class 名、样式值均严格对齐：
-  - web/src/components/ShareSnapshot.vue
-  - web/src/style.css (.share-card / .sc-* 部分)
 """
 from __future__ import annotations
 

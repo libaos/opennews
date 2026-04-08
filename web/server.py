@@ -51,13 +51,17 @@ def _make_share_cache_key(
     score_lo: float,
     score_hi: float,
     lang: str,
+    page: int,
     limit: int,
     width: int,
     pixel_ratio: float,
     background: str,
 ) -> str:
     """根据规范化参数生成稳定的缓存键。"""
-    raw = f"{hours:.1f}|{score_lo:.1f}|{score_hi:.1f}|{lang}|{limit}|{width}|{pixel_ratio:.1f}|{background}"
+    raw = (
+        f"{hours:.1f}|{score_lo:.1f}|{score_hi:.1f}|{lang}|"
+        f"{page}|{limit}|{width}|{pixel_ratio:.1f}|{background}"
+    )
     return hashlib.md5(raw.encode()).hexdigest()
 
 
@@ -66,6 +70,7 @@ def _render_share_png(
     score_lo: float,
     score_hi: float,
     lang: str,
+    page: int,
     limit: int,
     width: int,
     pixel_ratio: float,
@@ -82,6 +87,7 @@ def _render_share_png(
         score_lo=score_lo,
         score_hi=score_hi,
         lang=lang,
+        page=page,
         limit=limit,
     )
     html_content = render_html(data, width=width, background=background)
@@ -98,6 +104,7 @@ def _get_or_render_share_png(
     score_lo: float,
     score_hi: float,
     lang: str,
+    page: int,
     limit: int,
     width: int,
     pixel_ratio: float,
@@ -109,7 +116,7 @@ def _get_or_render_share_png(
 ) -> bytes:
     """获取分享 PNG，支持缓存策略。"""
     key = _make_share_cache_key(
-        hours, score_lo, score_hi, lang, limit, width, pixel_ratio, background,
+        hours, score_lo, score_hi, lang, page, limit, width, pixel_ratio, background,
     )
 
     # 非强刷时尝试读缓存
@@ -132,7 +139,7 @@ def _get_or_render_share_png(
 
     # 渲染
     png_bytes = _render_share_png(
-        hours, score_lo, score_hi, lang, limit,
+        hours, score_lo, score_hi, lang, page, limit,
         width, pixel_ratio, background, timeout_ms,
     )
 
@@ -161,6 +168,7 @@ def _generate_default_share_cache() -> None:
             score_lo=settings.share_default_score_lo,
             score_hi=settings.share_default_score_hi,
             lang=settings.share_default_lang,
+            page=1,
             limit=settings.share_default_limit,
             width=settings.share_default_width,
             pixel_ratio=settings.share_default_pixel_ratio,
@@ -324,6 +332,7 @@ class OpenNewsHandler(SimpleHTTPRequestHandler):
         查询参数（均可选，带默认值）：
           数据参数:
             hours      — 时间范围（小时），默认 24
+            page       — 与主页一致的分页页码，默认 1
             score_lo   — 最低分，默认 50
             score_hi   — 最高分，默认 100
             lang       — 语言 zh|en，默认 zh
@@ -369,6 +378,7 @@ class OpenNewsHandler(SimpleHTTPRequestHandler):
             return raw in ("true", "1", "yes")
 
         hours = _float("hours", settings.share_default_hours, lo=0.1, hi=8760)
+        page = _int("page", 1, lo=1, hi=1000)
         score_lo = _float("score_lo", settings.share_default_score_lo, lo=0, hi=100)
         score_hi = _float("score_hi", settings.share_default_score_hi, lo=0, hi=100)
         lang_raw = qs.get("lang", [settings.share_default_lang])[0].lower()
@@ -383,6 +393,8 @@ class OpenNewsHandler(SimpleHTTPRequestHandler):
         errors = []
         if hours is None:
             errors.append("hours must be between 0.1 and 8760")
+        if page is None:
+            errors.append("page must be between 1 and 1000")
         if score_lo is None:
             errors.append("score_lo must be between 0 and 100")
         if score_hi is None:
@@ -409,6 +421,7 @@ class OpenNewsHandler(SimpleHTTPRequestHandler):
                 score_lo=score_lo,
                 score_hi=score_hi,
                 lang=lang_raw,
+                page=page,
                 limit=limit,
                 width=width,
                 pixel_ratio=pixel_ratio,
@@ -430,7 +443,9 @@ class OpenNewsHandler(SimpleHTTPRequestHandler):
         if use_cache and not force_refresh:
             self.send_header("Cache-Control", "public, max-age=60")
         else:
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "no-store, no-cache, max-age=0, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
         self.end_headers()
         self.wfile.write(png_bytes)
 

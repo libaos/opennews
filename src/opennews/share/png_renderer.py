@@ -64,7 +64,7 @@ def render_png(
     try:
         page.set_content(html_content, wait_until="load", timeout=timeout_ms)
 
-        # 定位 .share-card 元素截图（与前端 domToPngBlob 对齐）
+        # 定位 .share-card 元素截图
         card = page.query_selector(".share-card")
         if card is None:
             # 回退：全页截图

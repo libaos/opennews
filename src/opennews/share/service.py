@@ -32,31 +32,37 @@ def build_share_data(
     score_lo: float | None = None,
     score_hi: float | None = None,
     lang: str | None = None,
+    page: int | None = None,
     limit: int | None = None,
 ) -> dict:
     """构建与前端 ShareData 同构的完整数据模型。
 
-    返回字段（camelCase，与前端 TypeScript 接口一致）：
-        lang, generatedAt, scopeText, scoreRange,
-        totalItems, filteredCount, filteredRatio, above75,
-        levels, filteredLevels, topTopics
+    口径与主页 hours 模式保持一致：
+    - 全局统计来自 get_records_since 的 total/levels
+    - 分享内容基于当前分页 page 的 items
     """
     hours = hours if hours is not None else settings.share_default_hours
     score_lo = score_lo if score_lo is not None else settings.share_default_score_lo
     score_hi = score_hi if score_hi is not None else settings.share_default_score_hi
     lang = lang or settings.share_default_lang
+    page = page if page is not None else 1
     limit = limit if limit is not None else settings.share_default_limit
 
-    # 获取原始快照数据（含 top_items 列表）
-    snapshot = db.get_share_snapshot_data(
+    page_data = db.get_records_since(
         hours=hours,
+        page=page,
         score_lo=score_lo,
         score_hi=score_hi,
-        limit=9999,  # 取全部筛选结果，由本层做主题聚合
     )
 
-    total = snapshot["total_items"]
-    filtered = snapshot["filtered_count"]
+    # 与前端 loadData 一致：仅保留同时包含 news/report 的记录
+    page_items = [
+        item for item in page_data.get("items", [])
+        if item.get("news") and item.get("report")
+    ]
+
+    total = page_data.get("total_items", 0)
+    filtered = len(page_items)
     ratio = (filtered / total * 100) if total > 0 else 0
 
     # ── 时间范围文案（与前端 summaryScopeText 对齐） ──────
@@ -78,9 +84,16 @@ def build_share_data(
 
     now = datetime.now(timezone.utc)
 
-    # ── 主题聚合（与前端 App.vue shareData computed 对齐） ─
+    # 当前页筛选分布
+    filtered_levels: dict[str, int] = {"高": 0, "中": 0, "低": 0}
+    for item in page_items:
+        level = (item.get("report") or {}).get("impact_level")
+        if level in filtered_levels:
+            filtered_levels[level] += 1
+
+    # ── 主题聚合（与前端 App.vue 旧 shareData computed 对齐） ─
     topic_map: dict[str, dict] = {}
-    for item in snapshot["top_items"]:
+    for item in page_items:
         topic = item.get("topic") or {}
         report = item.get("report") or {}
         tid = topic.get("topic_id", -1)
@@ -120,8 +133,8 @@ def build_share_data(
         "totalItems": total,
         "filteredCount": filtered,
         "filteredRatio": round(ratio, 1),
-        "above75": snapshot["above75"],
-        "levels": snapshot["levels"],
-        "filteredLevels": snapshot["filtered_levels"],
+        "above75": page_data.get("above75", 0),
+        "levels": page_data.get("levels", {"高": 0, "中": 0, "低": 0}),
+        "filteredLevels": filtered_levels,
         "topTopics": top_topics,
     }
