@@ -57,7 +57,6 @@ class Settings:
     share_default_score_hi: float = float(os.getenv("SHARE_DEFAULT_SCORE_HI", "100"))
     share_default_lang: str = os.getenv("SHARE_DEFAULT_LANG", "zh")
     share_default_limit: int = int(os.getenv("SHARE_DEFAULT_LIMIT", "5"))
-    share_cache_path: str = os.getenv("SHARE_CACHE_PATH", "data/share/default-share.svg")
     share_cache_dir: str = os.getenv("SHARE_CACHE_DIR", "data/share")
     share_default_width: int = int(os.getenv("SHARE_DEFAULT_WIDTH", "390"))
     share_default_pixel_ratio: float = float(os.getenv("SHARE_DEFAULT_PIXEL_RATIO", "2"))
