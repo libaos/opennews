@@ -1,53 +1,37 @@
 /**
- * 分享工具 — DOM 截图 + 分享/下载
+ * 分享工具 — 构造 /api/share/default 图片地址
  */
-import { toPng } from 'html-to-image'
+import type { TopicLang } from '@/types'
+
+export interface ShareApiParams {
+  hours: number
+  page: number
+  scoreLo: number
+  scoreHi: number
+  lang: TopicLang
+  limit?: number
+  cache?: boolean
+  refresh?: boolean
+}
 
 /**
- * 将目标 DOM 节点导出为 PNG Blob。
+ * 构造 /api/share/default 请求地址。
  */
-export async function domToPngBlob(el: HTMLElement): Promise<Blob> {
-  const dataUrl = await toPng(el, {
-    pixelRatio: 2,
-    backgroundColor: '#f5f6f8',
-    cacheBust: true,
+export function buildShareDefaultUrl(params: ShareApiParams): string {
+  const qs = new URLSearchParams({
+    hours: String(params.hours),
+    page: String(params.page),
+    score_lo: String(params.scoreLo),
+    score_hi: String(params.scoreHi),
+    lang: params.lang,
+    cache: String(params.cache ?? false),
+    refresh: String(params.refresh ?? true),
+    t: String(Date.now()), // 强制规避浏览器 URL 级缓存
   })
-  const res = await fetch(dataUrl)
-  return res.blob()
-}
 
-/**
- * 生成文件名。
- */
-function makeFileName(): string {
-  const now = new Date()
-  const ts = now.toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  return `opennews-share-${ts}.png`
-}
-
-/**
- * 尝试使用 Web Share API 分享图片，不支持则回退下载。
- */
-export async function shareOrDownload(blob: Blob): Promise<void> {
-  const file = new File([blob], makeFileName(), { type: 'image/png' })
-
-  // 优先尝试 Web Share API（移动端）
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] })
-      return
-    } catch {
-      // 用户取消或失败，回退下载
-    }
+  if (typeof params.limit === 'number') {
+    qs.set('limit', String(params.limit))
   }
 
-  // 回退：下载
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = makeFileName()
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+  return `/api/share/default?${qs.toString()}`
 }
