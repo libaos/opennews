@@ -313,8 +313,17 @@ class TopicRefineAgent:
     @staticmethod
     def _parse_translate_response(raw: str, expected: int) -> list[tuple[str, str]] | None:
         """解析翻译 LLM 返回的 JSON 数组。"""
+        if not isinstance(raw, str):
+            logger.warning("translate response is not text: %r", raw)
+            return None
+
+        raw = raw.strip()
+        if not raw:
+            logger.warning("translate response is empty")
+            return None
+
         json_match = re.search(r"```(?:json)?\s*(.*?)```", raw, re.DOTALL)
-        text = json_match.group(1).strip() if json_match else raw.strip()
+        text = json_match.group(1).strip() if json_match else raw
 
         try:
             data = json.loads(text)
@@ -411,9 +420,18 @@ class TopicRefineAgent:
     @staticmethod
     def _parse_response(raw: str, n_titles: int) -> list[RefinedGroup]:
         """解析 LLM 返回的 JSON，容错处理。"""
+        if not isinstance(raw, str):
+            logger.warning("LLM refine response is not text: %r", raw)
+            return []
+
+        raw = raw.strip()
+        if not raw:
+            logger.warning("LLM refine response is empty")
+            return []
+
         # 提取 JSON 块（兼容 markdown code block）
         json_match = re.search(r"```(?:json)?\s*(.*?)```", raw, re.DOTALL)
-        text = json_match.group(1).strip() if json_match else raw.strip()
+        text = json_match.group(1).strip() if json_match else raw
 
         try:
             data = json.loads(text)
