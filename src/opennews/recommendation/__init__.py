@@ -4,10 +4,13 @@ from opennews.recommendation.models import (
     RecommendationSummary,
     StockEntityMatch,
 )
+from opennews.recommendation.stock_universe import ListedSecurity, StockUniverse
 
 __all__ = [
+    "ListedSecurity",
     "RecommendationCandidate",
     "RecommendationPayload",
     "RecommendationSummary",
     "StockEntityMatch",
+    "StockUniverse",
 ]
