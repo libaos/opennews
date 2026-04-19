@@ -339,6 +339,7 @@ def dump_output_node(state: PipelineState) -> PipelineState:
     """每轮把解析结果（含 report）写入 PostgreSQL。"""
     payloads = state.get("payloads", [])
     reports = state.get("reports", [])
+    recommendations = state.get("recommendations", [])
     if not payloads:
         return {}
 
@@ -346,7 +347,7 @@ def dump_output_node(state: PipelineState) -> PipelineState:
     ts = now.strftime("%Y%m%d_%H%M%S") + f"_{now.microsecond // 1000:03d}"
 
     records = []
-    for p in payloads:
+    for index, p in enumerate(payloads):
         news = p.news.copy()
         # embedding 只保留前 8 维，避免数据过大
         emb = news.get("embedding", [])
@@ -362,6 +363,8 @@ def dump_output_node(state: PipelineState) -> PipelineState:
             "features": p.features,
             "report": p.report if p.report else None,
         })
+        if index < len(recommendations):
+            records[-1]["recommendation"] = recommendations[index].to_dict()
 
     try:
         ensure_pg_schema()
