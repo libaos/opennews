@@ -43,6 +43,32 @@ export interface EntityData {
   type: string
 }
 
+export type RecommendationDirection = 'bullish' | 'bearish' | 'neutral'
+
+export interface RecommendationCandidateData {
+  ticker: string
+  name: string
+  market: string
+  direction: RecommendationDirection
+  score: number
+  confidence: number
+  reasons: string[]
+  risk_tags: string[]
+}
+
+export interface RecommendationSummaryData {
+  headline?: string
+  thesis?: string
+  confidence_note?: string
+}
+
+export interface RecommendationData {
+  stock_candidates: RecommendationCandidateData[]
+  summary: RecommendationSummaryData
+  risk_tags: string[]
+  primary_ticker?: string
+}
+
 export interface BatchItem {
   news?: NewsData
   topic?: TopicData
@@ -50,6 +76,7 @@ export interface BatchItem {
   features?: FeaturesData
   report?: ReportData
   entities?: EntityData[]
+  recommendation?: RecommendationData
 }
 
 export interface PaginatedResponse {
