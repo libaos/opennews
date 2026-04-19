@@ -680,6 +680,44 @@ body {
   line-height: 1.7;
   color: var(--text);
 }
+.d-rec-observe {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--mid);
+  background: var(--mid-bg);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.d-rec-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--border-hi);
+  background: var(--bg-panel);
+}
+.d-rec-empty.watch {
+  border-style: solid;
+  background: linear-gradient(180deg, var(--mid-bg) 0%, var(--bg-panel) 100%);
+}
+.d-rec-empty-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: .8px;
+  color: var(--text-bright);
+}
+.d-rec-empty-copy {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text);
+}
+.d-rec-empty-note {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
 .d-rec-list {
   display: flex;
   flex-direction: column;

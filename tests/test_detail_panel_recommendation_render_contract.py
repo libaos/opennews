@@ -9,7 +9,7 @@ class DetailPanelRecommendationRenderContractTest(unittest.TestCase):
     def test_detail_panel_renders_recommendation_candidates_with_core_signals(self) -> None:
         source = DETAIL_PANEL_PATH.read_text(encoding="utf-8")
 
-        self.assertIn('v-if="recommendationCandidates.length"', source)
+        self.assertIn('v-for="candidate in recommendationCandidates"', source)
         self.assertIn('{{ candidate.ticker }}', source)
         self.assertIn('{{ candidate.market }}', source)
         self.assertIn('{{ candidate.name }}', source)

@@ -68,22 +68,13 @@
         </div>
 
         <!-- 股票候选 -->
-        <div v-if="recommendationCandidates.length" class="d-section">
+        <div class="d-section">
           <div class="d-section-title">股票候选</div>
-          <div class="d-rec-hero">
-            <div class="d-rec-head">
-              <div>
-                <span class="d-rec-badge" :class="{ watch: !recommendation?.primary_ticker }">
-                  {{ recommendation?.primary_ticker ? `PRIMARY · ${recommendation.primary_ticker}` : 'WATCHLIST · 观察标的' }}
-                </span>
-                <div class="d-rec-summary">{{ recommendationSummary.headline || '候选股票推荐' }}</div>
-              </div>
-              <div v-if="recommendationSummary.confidence_note" class="d-rec-confidence">
-                {{ recommendationSummary.confidence_note }}
-              </div>
-            </div>
-            <div v-if="recommendationSummary.thesis" class="d-rec-thesis">
-              {{ recommendationSummary.thesis }}
+          <div v-if="!hasRecommendation || !hasRecommendationCandidates" class="d-rec-empty" :class="{ watch: hasRecommendation }">
+            <div class="d-rec-empty-title">{{ recommendationEmptyTitle }}</div>
+            <div class="d-rec-empty-copy">{{ recommendationEmptyCopy }}</div>
+            <div v-if="recommendationSummary.confidence_note" class="d-rec-empty-note">
+              {{ recommendationSummary.confidence_note }}
             </div>
             <div v-if="recommendationRiskTags.length" class="d-rec-chip-row">
               <span
@@ -95,62 +86,92 @@
               </span>
             </div>
           </div>
-
-          <div class="d-rec-list">
-            <article
-              v-for="candidate in recommendationCandidates"
-              :key="`${candidate.ticker}-${candidate.market}`"
-              class="d-rec-card"
-            >
-              <div class="d-rec-card-top">
-                <div class="d-rec-id">
-                  <span class="d-rec-ticker">{{ candidate.ticker }}</span>
-                  <span class="d-rec-market">{{ candidate.market }}</span>
-                  <span class="d-rec-name">{{ candidate.name }}</span>
+          <template v-else>
+            <div class="d-rec-hero">
+              <div class="d-rec-head">
+                <div>
+                  <span class="d-rec-badge" :class="{ watch: !recommendation?.primary_ticker }">
+                    {{ recommendation?.primary_ticker ? `PRIMARY · ${recommendation.primary_ticker}` : 'WATCHLIST · 观察标的' }}
+                  </span>
+                  <div class="d-rec-summary">{{ recommendationSummary.headline || '候选股票推荐' }}</div>
                 </div>
-                <span class="d-rec-direction" :class="candidate.direction">
-                  {{ directionLabel(candidate.direction) }}
+                <div v-if="recommendationSummary.confidence_note" class="d-rec-confidence">
+                  {{ recommendationSummary.confidence_note }}
+                </div>
+              </div>
+              <div v-if="recommendationSummary.thesis" class="d-rec-thesis">
+                {{ recommendationSummary.thesis }}
+              </div>
+              <div v-if="isExploratoryRecommendation" class="d-rec-observe">
+                当前候选处于观察标的状态，尚不足以形成强主推荐。
+              </div>
+              <div v-if="recommendationRiskTags.length" class="d-rec-chip-row">
+                <span
+                  v-for="tag in recommendationRiskTags"
+                  :key="tag"
+                  class="d-rec-tag risk"
+                >
+                  {{ riskTagLabel(tag) }}
                 </span>
               </div>
+            </div>
 
-              <div class="d-rec-metrics">
-                <div class="d-rec-metric">
-                  <span>SCORE</span>
-                  <strong>{{ candidate.score.toFixed(1) }}</strong>
-                </div>
-                <div class="d-rec-metric">
-                  <span>CONF</span>
-                  <strong>{{ Math.round(candidate.confidence * 100) }}%</strong>
-                </div>
-              </div>
-
-              <div v-if="candidate.reasons.length" class="d-rec-block">
-                <div class="d-rec-block-label">支撑理由</div>
-                <div class="d-rec-chip-row">
-                  <span
-                    v-for="reason in candidate.reasons"
-                    :key="reason"
-                    class="d-rec-tag"
-                  >
-                    {{ reason }}
+            <div class="d-rec-list">
+              <article
+                v-for="candidate in recommendationCandidates"
+                :key="`${candidate.ticker}-${candidate.market}`"
+                class="d-rec-card"
+              >
+                <div class="d-rec-card-top">
+                  <div class="d-rec-id">
+                    <span class="d-rec-ticker">{{ candidate.ticker }}</span>
+                    <span class="d-rec-market">{{ candidate.market }}</span>
+                    <span class="d-rec-name">{{ candidate.name }}</span>
+                  </div>
+                  <span class="d-rec-direction" :class="candidate.direction">
+                    {{ directionLabel(candidate.direction) }}
                   </span>
                 </div>
-              </div>
 
-              <div v-if="candidate.risk_tags.length" class="d-rec-block">
-                <div class="d-rec-block-label">风险标签</div>
-                <div class="d-rec-chip-row">
-                  <span
-                    v-for="tag in candidate.risk_tags"
-                    :key="tag"
-                    class="d-rec-tag risk"
-                  >
-                    {{ riskTagLabel(tag) }}
-                  </span>
+                <div class="d-rec-metrics">
+                  <div class="d-rec-metric">
+                    <span>SCORE</span>
+                    <strong>{{ candidate.score.toFixed(1) }}</strong>
+                  </div>
+                  <div class="d-rec-metric">
+                    <span>CONF</span>
+                    <strong>{{ Math.round(candidate.confidence * 100) }}%</strong>
+                  </div>
                 </div>
-              </div>
-            </article>
-          </div>
+
+                <div v-if="candidate.reasons.length" class="d-rec-block">
+                  <div class="d-rec-block-label">支撑理由</div>
+                  <div class="d-rec-chip-row">
+                    <span
+                      v-for="reason in candidate.reasons"
+                      :key="reason"
+                      class="d-rec-tag"
+                    >
+                      {{ reason }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-if="candidate.risk_tags.length" class="d-rec-block">
+                  <div class="d-rec-block-label">风险标签</div>
+                  <div class="d-rec-chip-row">
+                    <span
+                      v-for="tag in candidate.risk_tags"
+                      :key="tag"
+                      class="d-rec-tag risk"
+                    >
+                      {{ riskTagLabel(tag) }}
+                    </span>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </template>
         </div>
 
         <!-- DK-COT 推理过程 -->
@@ -215,6 +236,24 @@ const recommendationCandidates = computed<RecommendationCandidateData[]>(
   () => recommendation.value?.stock_candidates || [],
 )
 const recommendationRiskTags = computed<string[]>(() => recommendation.value?.risk_tags || [])
+const hasRecommendation = computed(() => recommendation.value !== null)
+const hasRecommendationCandidates = computed(() => recommendationCandidates.value.length > 0)
+const isExploratoryRecommendation = computed(
+  () => hasRecommendationCandidates.value && !recommendation.value?.primary_ticker,
+)
+const recommendationEmptyTitle = computed(() =>
+  hasRecommendation.value ? '暂无强推荐' : '无推荐结果',
+)
+const recommendationEmptyCopy = computed(() => {
+  if (!hasRecommendation.value) {
+    return '该记录创建于推荐能力上线前，详情页继续兼容读取，不会影响其他分析字段。'
+  }
+  return (
+    recommendationSummary.value.thesis
+    || recommendationSummary.value.confidence_note
+    || '当前信号不足，系统保守降级，没有给出可展示的股票候选。'
+  )
+})
 
 const clfScores = computed(() =>
   Object.entries(clf.value.all_scores || {}).sort((a, b) => b[1] - a[1])
