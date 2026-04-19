@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import TYPE_CHECKING, Any
 
 from opennews.recommendation.models import (
@@ -35,6 +36,7 @@ class RecommendationInputs:
     report: dict[str, Any] = field(default_factory=dict)
     topic_trend: "TopicTrend | dict[str, Any] | None" = None
     title: str = ""
+    document_text: str = ""
 
 
 class RecommendationAgent:
@@ -83,16 +85,31 @@ class RecommendationAgent:
             for match in inputs.entity_matches
         ]
         candidates.sort(key=lambda candidate: (-candidate.score, -candidate.confidence, candidate.ticker))
-        primary_ticker = self._pick_primary_ticker(candidates)
+        degradation_tags = self._collect_degradation_tags(inputs, candidates)
+        if self._should_return_empty(degradation_tags):
+            return RecommendationPayload.empty(
+                risk_tags=degradation_tags,
+                summary=RecommendationSummary(
+                    headline="Recommendation suppressed",
+                    thesis="Signals were too weak or too ambiguous for even exploratory candidates.",
+                    confidence_note=", ".join(degradation_tags),
+                ),
+            )
+
+        if degradation_tags:
+            candidates = self._mark_exploratory_candidates(candidates, degradation_tags)
+        primary_ticker = self._pick_primary_ticker(candidates, degradation_tags)
 
         top_candidate = candidates[0]
         top_reasons = ", ".join(top_candidate.reasons[:3]) or "ranking signals available"
         summary = RecommendationSummary(
             headline=f"Top candidate: {top_candidate.ticker}",
             thesis=f"{top_candidate.name} ranked first because {top_reasons}.",
-            confidence_note=f"Top score {top_candidate.score:.1f} with entity confidence {top_candidate.confidence:.2f}.",
+            confidence_note=self._build_confidence_note(top_candidate, degradation_tags),
         )
-        top_level_risk_tags = sorted({tag for candidate in candidates for tag in candidate.risk_tags})
+        top_level_risk_tags = sorted(
+            {tag for candidate in candidates for tag in candidate.risk_tags}.union(degradation_tags)
+        )
 
         return RecommendationPayload(
             stock_candidates=candidates,
@@ -165,9 +182,13 @@ class RecommendationAgent:
         )
 
     def _pick_primary_ticker(
-        self, candidates: list[RecommendationCandidate]
+        self,
+        candidates: list[RecommendationCandidate],
+        degradation_tags: list[str],
     ) -> str | None:
         if not candidates:
+            return None
+        if degradation_tags:
             return None
         top_candidate = candidates[0]
         if "entity-ambiguous" in top_candidate.risk_tags:
@@ -230,3 +251,77 @@ class RecommendationAgent:
             "latest_impact": trend.latest_impact,
             "total_news_count": trend.total_news_count,
         }
+
+    def _collect_degradation_tags(
+        self,
+        inputs: RecommendationInputs,
+        candidates: list[RecommendationCandidate],
+    ) -> list[str]:
+        if not candidates:
+            return ["no-listed-security-match"]
+
+        tags: list[str] = []
+        text = inputs.document_text or inputs.title
+        text_length = len(re.sub(r"\s+", "", text))
+        if 0 < text_length < 20:
+            tags.append("short-text")
+
+        classification_confidence = float(inputs.classification.get("confidence", 0.0) or 0.0)
+        category = str(inputs.classification.get("category", "unknown"))
+        if classification_confidence < 0.55:
+            tags.append("low-classification-confidence")
+        if category != "company_event":
+            tags.append("non-company-event")
+
+        top_candidate = candidates[0]
+        if top_candidate.confidence < self.primary_confidence_threshold:
+            tags.append("weak-entity-confidence")
+        if top_candidate.score < self.primary_score_threshold:
+            tags.append("weak-support")
+        if any("entity-ambiguous" in candidate.risk_tags for candidate in candidates):
+            tags.append("entity-ambiguous")
+
+        deduped: list[str] = []
+        for tag in tags:
+            if tag not in deduped:
+                deduped.append(tag)
+        return deduped
+
+    def _should_return_empty(self, degradation_tags: list[str]) -> bool:
+        return (
+            "short-text" in degradation_tags
+            and "low-classification-confidence" in degradation_tags
+        )
+
+    def _mark_exploratory_candidates(
+        self,
+        candidates: list[RecommendationCandidate],
+        degradation_tags: list[str],
+    ) -> list[RecommendationCandidate]:
+        exploratory_tags = [*degradation_tags, "exploratory-only"]
+        limited_candidates = candidates[:3]
+        return [
+            RecommendationCandidate(
+                ticker=candidate.ticker,
+                name=candidate.name,
+                market=candidate.market,
+                direction=candidate.direction,
+                score=candidate.score,
+                confidence=candidate.confidence,
+                reasons=candidate.reasons,
+                risk_tags=sorted(set(candidate.risk_tags).union(exploratory_tags)),
+            )
+            for candidate in limited_candidates
+        ]
+
+    def _build_confidence_note(
+        self,
+        candidate: RecommendationCandidate,
+        degradation_tags: list[str],
+    ) -> str:
+        note = (
+            f"Top score {candidate.score:.1f} with entity confidence {candidate.confidence:.2f}."
+        )
+        if degradation_tags:
+            note += f" Degraded due to {', '.join(degradation_tags)}."
+        return note
