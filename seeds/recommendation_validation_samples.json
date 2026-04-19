@@ -1,0 +1,82 @@
+[
+  {
+    "id": "strong-company-event",
+    "title": "英伟达获得大型云厂商追加订单",
+    "document_text": "英伟达获得大型云厂商追加 AI 芯片订单，客户确认扩容计划，市场预期其数据中心收入继续走高。",
+    "entities": ["英伟达"],
+    "classification": {
+      "category": "company_event",
+      "confidence": 0.95
+    },
+    "features": {
+      "price_signal": 4.8,
+      "market_impact": 4.5
+    },
+    "report": {
+      "final_score": 84.0
+    },
+    "topic_trend": {
+      "trend_direction": "rising",
+      "total_news_count": 6
+    },
+    "expected": {
+      "primary_ticker": "NVDA",
+      "top_candidate": "NVDA",
+      "candidate_count": 1,
+      "risk_tags_absent": ["exploratory-only", "entity-ambiguous"]
+    }
+  },
+  {
+    "id": "ambiguous-alibaba-alias",
+    "title": "阿里业务调整引发市场关注",
+    "document_text": "阿里业务调整与资本动作引发市场关注，但报道没有明确区分美股和港股上市主体。",
+    "entities": ["阿里"],
+    "classification": {
+      "category": "company_event",
+      "confidence": 0.88
+    },
+    "features": {
+      "price_signal": 4.0,
+      "market_impact": 3.7
+    },
+    "report": {
+      "final_score": 76.0
+    },
+    "topic_trend": {
+      "trend_direction": "rising",
+      "total_news_count": 4
+    },
+    "expected": {
+      "primary_ticker": null,
+      "candidate_tickers": ["BABA", "9988.HK"],
+      "risk_tags_present": ["entity-ambiguous"],
+      "candidate_risk_tags_present": ["exploratory-only", "entity-ambiguous"]
+    }
+  },
+  {
+    "id": "weak-short-text-brief",
+    "title": "特斯拉波动",
+    "document_text": "特斯拉波动",
+    "entities": ["特斯拉"],
+    "classification": {
+      "category": "financial_market",
+      "confidence": 0.32
+    },
+    "features": {
+      "price_signal": 2.8,
+      "market_impact": 2.5
+    },
+    "report": {
+      "final_score": 28.0
+    },
+    "topic_trend": {
+      "trend_direction": "stable",
+      "total_news_count": 1
+    },
+    "expected": {
+      "primary_ticker": null,
+      "candidate_count": 0,
+      "risk_tags_present": ["short-text", "low-classification-confidence"]
+    }
+  }
+]
