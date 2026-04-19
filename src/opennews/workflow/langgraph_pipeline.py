@@ -35,6 +35,12 @@ from opennews.ingest.sources import SourcesConfig
 from opennews.memory import MemoryRecord, RedisMemoryStore
 from opennews.nlp.embedder import TextEmbedder
 from opennews.nlp.entity_extractor import EntityExtractor
+from opennews.recommendation import (
+    RecommendationAgent,
+    RecommendationInputs,
+    RecommendationPayload,
+    StockUniverse,
+)
 from opennews.topic.online_topic_model import OnlineTopicModel
 from opennews.agents.topic_refine_agent import TopicRefineAgent
 from opennews.llm.client import LLMConfig
@@ -54,6 +60,7 @@ class PipelineState(TypedDict, total=False):
     topic_trends: dict[int, TopicTrend]
     # Step4: 影响评估报告
     reports: list[NewsReport]
+    recommendations: list[RecommendationPayload]
     result: str
 
 
@@ -96,6 +103,8 @@ class PipelineRuntime:
             weight_spread=settings.report_weight_spread,
         )
     )
+    stock_universe: StockUniverse = field(default_factory=StockUniverse)
+    recommendation_agent: RecommendationAgent = field(default_factory=RecommendationAgent)
     graph_client: Neo4jGraphClient = field(
         default_factory=lambda: Neo4jGraphClient(
             settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password
@@ -505,6 +514,71 @@ def report_node(state: PipelineState) -> PipelineState:
     return {"reports": reports, "payloads": payloads}
 
 
+def recommendation_node(state: PipelineState) -> PipelineState:
+    """Rank stock candidates after report generation and before persistence."""
+    payloads = state.get("payloads", [])
+    if not payloads:
+        return {"recommendations": []}
+
+    rt = _get_runtime()
+    classifications = state.get("classifications", [])
+    features = state.get("features", [])
+    reports = state.get("reports", [])
+    entities = state.get("entities", [])
+    docs = state.get("docs", [])
+    trends = state.get("topic_trends", {})
+
+    recommendations: list[RecommendationPayload] = []
+    for index, payload in enumerate(payloads):
+        entity_matches = []
+        raw_entities = entities[index] if index < len(entities) else []
+        if raw_entities:
+            for entity in raw_entities:
+                entity_matches.extend(rt.stock_universe.resolve_entity(entity))
+        else:
+            for entity in payload.entities:
+                entity_matches.extend(rt.stock_universe.resolve_entity(entity.get("name", "")))
+
+        topic_id = (payload.topic or {}).get("topic_id", -1)
+        trend = trends.get(topic_id)
+        report_dict = payload.report or (
+            reports[index].to_dict() if index < len(reports) else {}
+        )
+
+        try:
+            recommendation = rt.recommendation_agent.recommend(
+                RecommendationInputs(
+                    entity_matches=entity_matches,
+                    classification=(
+                        {
+                            "category": classifications[index].category,
+                            "confidence": classifications[index].confidence,
+                            "all_scores": classifications[index].all_scores,
+                        }
+                        if index < len(classifications)
+                        else {}
+                    ),
+                    features=features[index].to_dict() if index < len(features) else {},
+                    report=report_dict,
+                    topic_trend=trend,
+                    title=payload.news.get("title", ""),
+                    document_text=docs[index] if index < len(docs) else payload.news.get("content", ""),
+                )
+            )
+        except Exception:
+            logger.exception(
+                "recommendation_node failed for news_id=%s",
+                payload.news.get("news_id", ""),
+            )
+            recommendation = RecommendationPayload.empty(
+                risk_tags=["recommendation-node-error"]
+            )
+
+        recommendations.append(recommendation)
+
+    return {"recommendations": recommendations}
+
+
 def build_pipeline():
     g = StateGraph(PipelineState)
     # 重试之前失败的主题标签翻译
@@ -524,6 +598,7 @@ def build_pipeline():
     g.add_node("update_trends", update_trends_node)
     # Step4: 报告生成 + 图谱写入
     g.add_node("report", report_node)
+    g.add_node("recommendation", recommendation_node)
     g.add_node("write_graph", write_graph_node)
 
     g.set_entry_point("retry_labels")
@@ -544,7 +619,8 @@ def build_pipeline():
     g.add_edge("memory_ingest", "update_trends")
     # Step4: report 需要 trends → dump_output 在 report 之后写入 PG（含完整 report）
     g.add_edge("update_trends", "report")
-    g.add_edge("report", "dump_output")
+    g.add_edge("report", "recommendation")
+    g.add_edge("recommendation", "dump_output")
     g.add_edge("dump_output", "write_graph")
     g.add_edge("write_graph", END)
     return g.compile()
