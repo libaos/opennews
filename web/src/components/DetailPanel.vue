@@ -67,6 +67,92 @@
           </div>
         </div>
 
+        <!-- 股票候选 -->
+        <div v-if="recommendationCandidates.length" class="d-section">
+          <div class="d-section-title">股票候选</div>
+          <div class="d-rec-hero">
+            <div class="d-rec-head">
+              <div>
+                <span class="d-rec-badge" :class="{ watch: !recommendation?.primary_ticker }">
+                  {{ recommendation?.primary_ticker ? `PRIMARY · ${recommendation.primary_ticker}` : 'WATCHLIST · 观察标的' }}
+                </span>
+                <div class="d-rec-summary">{{ recommendationSummary.headline || '候选股票推荐' }}</div>
+              </div>
+              <div v-if="recommendationSummary.confidence_note" class="d-rec-confidence">
+                {{ recommendationSummary.confidence_note }}
+              </div>
+            </div>
+            <div v-if="recommendationSummary.thesis" class="d-rec-thesis">
+              {{ recommendationSummary.thesis }}
+            </div>
+            <div v-if="recommendationRiskTags.length" class="d-rec-chip-row">
+              <span
+                v-for="tag in recommendationRiskTags"
+                :key="tag"
+                class="d-rec-tag risk"
+              >
+                {{ riskTagLabel(tag) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="d-rec-list">
+            <article
+              v-for="candidate in recommendationCandidates"
+              :key="`${candidate.ticker}-${candidate.market}`"
+              class="d-rec-card"
+            >
+              <div class="d-rec-card-top">
+                <div class="d-rec-id">
+                  <span class="d-rec-ticker">{{ candidate.ticker }}</span>
+                  <span class="d-rec-market">{{ candidate.market }}</span>
+                  <span class="d-rec-name">{{ candidate.name }}</span>
+                </div>
+                <span class="d-rec-direction" :class="candidate.direction">
+                  {{ directionLabel(candidate.direction) }}
+                </span>
+              </div>
+
+              <div class="d-rec-metrics">
+                <div class="d-rec-metric">
+                  <span>SCORE</span>
+                  <strong>{{ candidate.score.toFixed(1) }}</strong>
+                </div>
+                <div class="d-rec-metric">
+                  <span>CONF</span>
+                  <strong>{{ Math.round(candidate.confidence * 100) }}%</strong>
+                </div>
+              </div>
+
+              <div v-if="candidate.reasons.length" class="d-rec-block">
+                <div class="d-rec-block-label">支撑理由</div>
+                <div class="d-rec-chip-row">
+                  <span
+                    v-for="reason in candidate.reasons"
+                    :key="reason"
+                    class="d-rec-tag"
+                  >
+                    {{ reason }}
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="candidate.risk_tags.length" class="d-rec-block">
+                <div class="d-rec-block-label">风险标签</div>
+                <div class="d-rec-chip-row">
+                  <span
+                    v-for="tag in candidate.risk_tags"
+                    :key="tag"
+                    class="d-rec-tag risk"
+                  >
+                    {{ riskTagLabel(tag) }}
+                  </span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
         <!-- DK-COT 推理过程 -->
         <div v-if="report.reasoning" class="d-section">
           <details class="d-reasoning-toggle" @toggle="onToggle">
@@ -96,7 +182,18 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { BatchItem, NewsData, ClassificationData, FeaturesData, ReportData, EntityData } from '@/types'
+import type {
+  BatchItem,
+  NewsData,
+  ClassificationData,
+  FeaturesData,
+  ReportData,
+  EntityData,
+  RecommendationData,
+  RecommendationSummaryData,
+  RecommendationCandidateData,
+  RecommendationDirection,
+} from '@/types'
 import { levelClass, scoreColor, catLabel, catColor, sourceName, fmtTime, isValidUrl } from '@/utils'
 
 const props = defineProps<{ item: BatchItem | null }>()
@@ -109,9 +206,15 @@ const clf = computed<Partial<ClassificationData>>(() => props.item?.classificati
 const feat = computed<Record<string, number>>(() => (props.item?.features || {}) as Record<string, number>)
 const report = computed<Partial<ReportData>>(() => props.item?.report || {})
 const entities = computed<EntityData[]>(() => props.item?.entities || [])
+const recommendation = computed<RecommendationData | null>(() => props.item?.recommendation || null)
 const dkScores = computed<Record<string, number>>(() => report.value.dk_cot_scores || {})
 const level = computed(() => report.value.impact_level || '低')
 const score = computed(() => report.value.final_score ?? 0)
+const recommendationSummary = computed<RecommendationSummaryData>(() => recommendation.value?.summary || {})
+const recommendationCandidates = computed<RecommendationCandidateData[]>(
+  () => recommendation.value?.stock_candidates || [],
+)
+const recommendationRiskTags = computed<string[]>(() => recommendation.value?.risk_tags || [])
 
 const clfScores = computed(() =>
   Object.entries(clf.value.all_scores || {}).sort((a, b) => b[1] - a[1])
@@ -140,5 +243,26 @@ function onToggle(e: Event) {
   if (toggleHint.value) {
     toggleHint.value.textContent = details.open ? '▼ 折叠' : '▶ 展开'
   }
+}
+
+function directionLabel(direction: RecommendationDirection) {
+  if (direction === 'bullish') return '偏多'
+  if (direction === 'bearish') return '偏空'
+  return '中性'
+}
+
+function riskTagLabel(tag: string) {
+  const labels: Record<string, string> = {
+    'entity-ambiguous': '实体歧义',
+    'exploratory-only': '观察标的',
+    'fuzzy-alias-match': '别名模糊命中',
+    'low-classification-confidence': '分类置信度低',
+    'no-listed-security-match': '未命中上市主体',
+    'non-company-event': '非公司事件',
+    'short-text': '短文本',
+    'weak-entity-confidence': '实体置信度偏弱',
+    'weak-support': '依据偏弱',
+  }
+  return labels[tag] || tag
 }
 </script>
